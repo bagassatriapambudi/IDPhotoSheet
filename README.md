@@ -2,6 +2,8 @@
 
 A fast, privacy-first **ID & passport photo maker and print sheet generator** that runs entirely in your browser. Crop portraits to international millimeter dimensions, replace plain studio backgrounds with two-sided hair edge matting and manual touch-up brushes, pack mix-and-match print sheets, and export true-scale PDFs at 300 DPI — **zero uploads, zero watermarks, zero server storage**.
 
+**Live Demo:** [idphotosheet.netlify.app/](https://idphotosheet.netlify.app/) 
+
 ## Why IDPhotoSheet?
 
 Personal portraits and ID documents are sensitive. Unlike online photo booths that send your face to a remote server, **IDPhotoSheet** runs every step locally in browser memory using the native HTML5 Canvas API and a built-in PDF 1.4 writer — with **no external image or PDF libraries**.
