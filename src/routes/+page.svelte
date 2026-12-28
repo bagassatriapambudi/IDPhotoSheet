@@ -89,7 +89,7 @@
 	let showGuides = $state(true);
 	let showOriginal = $state(false);
 	let pickMode = $state(false);
-    let brushMode = $state<BrushToolMode>('none');
+	let brushMode = $state<BrushToolMode>('none');
 	let brushSizePx = $state(24);
 	let isDragging = $state(false);
 	let dragDepth = 0;
@@ -375,7 +375,7 @@
 		);
 	}
 
-    function setBrushTool(next: BrushToolMode) {
+	function setBrushTool(next: BrushToolMode) {
 		brushMode = next;
 		if (next !== 'none') {
 			pickMode = false;
@@ -690,39 +690,28 @@
 	</div>
 {/if}
 
-<div class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 {photos.length === 0 ? 'sm:py-10' : ''}">
+<div class="mx-auto w-full max-w-7xl px-4 sm:px-6 {photos.length === 0 ? 'py-6 sm:py-10' : 'py-4 sm:py-5'}">
 	<!-- Header -->
-	<header
-		class={photos.length === 0
-			? 'mb-8 text-center'
-			: 'mb-4 flex flex-wrap items-baseline justify-between gap-2'}
-	>
-		<div>
-			<h1
-				class="font-bold tracking-tight text-slate-900 {photos.length === 0
-					? 'text-3xl sm:text-4xl'
-					: 'text-xl'}"
-			>
+	{#if photos.length === 0}
+		<header class="mb-8 text-center">
+			<h1 class="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
 				IDPhotoSheet
-				{#if photos.length === 0}
-					<span class="block text-xl font-semibold text-indigo-600 sm:inline sm:text-3xl">
-						· ID Photo &amp; Print Sheet
-					</span>
-				{/if}
+				<span class="block text-xl font-semibold text-indigo-600 sm:inline sm:text-3xl">
+					· ID Photo &amp; Print Sheet
+				</span>
 			</h1>
-			{#if photos.length === 0}
-				<p class="mx-auto mt-2.5 max-w-xl text-sm leading-relaxed text-balance text-slate-600">
-					Crop passport &amp; ID photos to exact international sizes, swap plain backgrounds, and
-					arrange mix-and-match print sheets at true 300 DPI — right in your browser.
-				</p>
-			{/if}
-		</div>
-		{#if photos.length > 0}
+			<p class="mx-auto mt-2.5 max-w-xl text-sm leading-relaxed text-balance text-slate-600">
+				Crop passport &amp; ID photos to exact international sizes, swap plain backgrounds, and
+				arrange mix-and-match print sheets at true 300 DPI — right in your browser.
+			</p>
+		</header>
+	{:else}
+		<div class="mb-3 flex justify-end">
 			<p class="text-[11px] font-medium text-slate-500">
 				100% browser-side · Press <kbd class="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-mono text-[10px]">Ctrl+V</kbd> to paste another photo
 			</p>
-		{/if}
-	</header>
+		</div>
+	{/if}
 
 	{#if errorMessage}
 		<div
@@ -989,7 +978,6 @@
 								onSampleColor={handleSampleColor}
 								onStrokeAdd={addActiveStroke}
 							/>
-
 
 							<!-- Zoom & Rotate Bar -->
 							<div class="mt-3 space-y-2.5">
@@ -1365,89 +1353,89 @@
 													</button>
 												</div>
 
-                                                <!-- Manual touch-up brush for fixing leaked subject or leftover wall areas -->
-                                                <div class="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5">
-                                                    <div class="flex flex-wrap items-center justify-between gap-2">
-                                                        <span class="text-xs font-bold text-slate-800">Manual Touch-Up Brush</span>
-                                                        {#if activePhoto.bgStrokes.length > 0}
-                                                            <div class="flex items-center gap-2">
-                                                                <button
-                                                                    type="button"
-                                                                    onclick={undoActiveStroke}
-                                                                    class="cursor-pointer text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:underline"
-                                                                >
-                                                                    Undo
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onclick={clearActiveStrokes}
-                                                                    class="cursor-pointer text-[11px] font-semibold text-red-600 hover:underline"
-                                                                >
-                                                                    Clear ({activePhoto.bgStrokes.length})
-                                                                </button>
-                                                            </div>
-                                                        {/if}
-                                                    </div>
+												<!-- Manual touch-up brush for fixing leaked subject or leftover wall areas -->
+												<div class="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5">
+													<div class="flex flex-wrap items-center justify-between gap-2">
+														<span class="text-xs font-bold text-slate-800">Manual Touch-Up Brush</span>
+														{#if activePhoto.bgStrokes.length > 0}
+															<div class="flex items-center gap-2">
+																<button
+																	type="button"
+																	onclick={undoActiveStroke}
+																	class="cursor-pointer text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:underline"
+																>
+																	Undo
+																</button>
+																<button
+																	type="button"
+																	onclick={clearActiveStrokes}
+																	class="cursor-pointer text-[11px] font-semibold text-red-600 hover:underline"
+																>
+																	Clear ({activePhoto.bgStrokes.length})
+																</button>
+															</div>
+														{/if}
+													</div>
 
-                                                    <div class="flex flex-wrap gap-1.5">
-                                                        <button
-                                                            type="button"
-                                                            aria-pressed={brushMode === 'none'}
-                                                            onclick={() => setBrushTool('none')}
-                                                            class="cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition {brushMode === 'none'
-                                                                ? 'border-slate-900 bg-slate-900 text-white'
-                                                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}"
-                                                        >
-                                                            Off (Pan)
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            aria-pressed={brushMode === 'restore'}
-                                                            onclick={() => setBrushTool('restore')}
-                                                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition {brushMode === 'restore'
-                                                                ? 'border-emerald-600 bg-emerald-600 text-white'
-                                                                : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}"
-                                                        >
-                                                            <span class="h-2 w-2 rounded-full bg-current" aria-hidden="true"></span>
-                                                            <span>Restore Subject</span>
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            aria-pressed={brushMode === 'erase'}
-                                                            onclick={() => setBrushTool('erase')}
-                                                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition {brushMode === 'erase'
-                                                                ? 'border-red-600 bg-red-600 text-white'
-                                                                : 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'}"
-                                                        >
-                                                            <span class="h-2 w-2 rounded-full bg-current" aria-hidden="true"></span>
-                                                            <span>Erase Bg</span>
-                                                        </button>
-                                                    </div>
+													<div class="flex flex-wrap gap-1.5">
+														<button
+															type="button"
+															aria-pressed={brushMode === 'none'}
+															onclick={() => setBrushTool('none')}
+															class="cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition {brushMode === 'none'
+																? 'border-slate-900 bg-slate-900 text-white'
+																: 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}"
+														>
+															Off (Pan)
+														</button>
+														<button
+															type="button"
+															aria-pressed={brushMode === 'restore'}
+															onclick={() => setBrushTool('restore')}
+															class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition {brushMode === 'restore'
+																? 'border-emerald-600 bg-emerald-600 text-white'
+																: 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}"
+														>
+															<span class="h-2 w-2 rounded-full bg-current" aria-hidden="true"></span>
+															<span>Restore Subject</span>
+														</button>
+														<button
+															type="button"
+															aria-pressed={brushMode === 'erase'}
+															onclick={() => setBrushTool('erase')}
+															class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition {brushMode === 'erase'
+																? 'border-red-600 bg-red-600 text-white'
+																: 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'}"
+														>
+															<span class="h-2 w-2 rounded-full bg-current" aria-hidden="true"></span>
+															<span>Erase Bg</span>
+														</button>
+													</div>
 
-                                                    {#if brushMode !== 'none'}
-                                                        <label class="block text-[11px] font-medium text-slate-600">
-                                                            <span class="flex justify-between">
-                                                                <span>Brush Size</span>
-                                                                <span class="font-mono text-slate-900">{brushSizePx} px</span>
-                                                            </span>
-                                                            <input
-                                                                type="range"
-                                                                min="6"
-                                                                max="60"
-                                                                step="2"
-                                                                bind:value={brushSizePx}
-                                                                class="mt-1 w-full {brushMode === 'restore'
-                                                                    ? 'accent-emerald-600'
-                                                                    : 'accent-red-600'}"
-                                                            />
-                                                        </label>
-                                                        <p class="text-[10px] leading-relaxed text-slate-500">
-                                                            Tip: Scroll to zoom in on the collar or shoulder, brush carefully, then
-                                                            press <kbd class="rounded border border-slate-200 bg-slate-50 px-1 py-0.2 font-mono text-[9px]">Esc</kbd>
-                                                            or click <strong>Off (Pan)</strong> when finished.
-                                                        </p>
-                                                    {/if}
-                                                </div>
+													{#if brushMode !== 'none'}
+														<label class="block text-[11px] font-medium text-slate-600">
+															<span class="flex justify-between">
+																<span>Brush Size</span>
+																<span class="font-mono text-slate-900">{brushSizePx} px</span>
+															</span>
+															<input
+																type="range"
+																min="6"
+																max="60"
+																step="2"
+																bind:value={brushSizePx}
+																class="mt-1 w-full {brushMode === 'restore'
+																	? 'accent-emerald-600'
+																	: 'accent-red-600'}"
+															/>
+														</label>
+														<p class="text-[10px] leading-relaxed text-slate-500">
+															Tip: Scroll to zoom in on the collar or shoulder, brush carefully, then
+															press <kbd class="rounded border border-slate-200 bg-slate-50 px-1 py-0.2 font-mono text-[9px]">Esc</kbd>
+															or click <strong>Off (Pan)</strong> when finished.
+														</p>
+													{/if}
+												</div>
 											</div>
 										{/if}
 									</div>
