@@ -101,7 +101,7 @@ IDPhotoSheet/
 
 ```bash
 # 1. Clone the repository
-git clone [https://github.com/bgst-p/IDPhotoSheet.git](https://github.com/bgst-p/IDPhotoSheet.git)
+git clone https://github.com/bagassatriapambudi/IDPhotoSheet.git
 cd IDPhotoSheet
 
 # 2. Install dependencies
