@@ -85,15 +85,12 @@
 	let sheetDpi = $state<SheetDpi>(300);
 	let jpgQuality = $state(95);
 
-	// Viewer / UI toggles (advanced drawers default to hidden)
+	// Viewer / UI toggles
 	let showGuides = $state(true);
 	let showOriginal = $state(false);
 	let pickMode = $state(false);
 	let brushMode = $state<BrushToolMode>('none');
 	let brushSizePx = $state(24);
-	let showAdvancedBg = $state(false);
-	let showAdvancedSheet = $state(false);
-	let showExportOptions = $state(false);
 	let isDragging = $state(false);
 	let dragDepth = 0;
 	let isExporting = $state(false);
@@ -108,8 +105,7 @@
 	let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
 	// Derived values
-	let activePhotoIndex = $derived(photos.findIndex((p) => p.id === activePhotoId));
-	let activePhoto = $derived(activePhotoIndex >= 0 ? photos[activePhotoIndex] : null);
+	let activePhoto = $derived(photos.find((p) => p.id === activePhotoId) ?? null);
 
 	let activeSize = $derived.by(() => {
 		if (selectedPresetId === 'custom') {
@@ -160,41 +156,6 @@
 					activeSize.heightMm
 				)
 			: 0
-	);
-
-	let bgSlidersModified = $derived(
-		activePhoto
-			? activePhoto.bg.tolerance !== DEFAULT_BG.tolerance ||
-					activePhoto.bg.feather !== DEFAULT_BG.feather ||
-					activePhoto.bg.hairRefine !== DEFAULT_BG.hairRefine ||
-					activePhoto.bg.decontaminate !== DEFAULT_BG.decontaminate ||
-					activePhoto.bg.edgeShift !== DEFAULT_BG.edgeShift ||
-					activePhoto.bg.globalMode !== DEFAULT_BG.globalMode
-			: false
-	);
-
-	let bgEdgesModified = $derived(
-		activePhoto
-			? activePhoto.bg.feather !== DEFAULT_BG.feather ||
-					activePhoto.bg.hairRefine !== DEFAULT_BG.hairRefine ||
-					activePhoto.bg.decontaminate !== DEFAULT_BG.decontaminate ||
-					activePhoto.bg.edgeShift !== DEFAULT_BG.edgeShift ||
-					activePhoto.bg.globalMode !== DEFAULT_BG.globalMode
-			: false
-	);
-
-	let colorModified = $derived(
-		activePhoto
-			? activePhoto.color.brightness !== DEFAULT_COLOR.brightness ||
-					activePhoto.color.contrast !== DEFAULT_COLOR.contrast ||
-					activePhoto.color.saturation !== DEFAULT_COLOR.saturation ||
-					activePhoto.color.warmth !== DEFAULT_COLOR.warmth ||
-					activePhoto.color.grayscale !== DEFAULT_COLOR.grayscale
-			: false
-	);
-
-	let cutGuideLabel = $derived(
-		CUT_GUIDE_OPTIONS.find((opt) => opt.key === cutGuides)?.label ?? 'Corners'
 	);
 
 	let reserveFooterMm = $derived(showFooterLabel ? 7 : 0);
@@ -253,70 +214,6 @@
 		return name.replace(/\.[^.]+$/, '') || 'id-photo';
 	}
 
-	function sourceLabel(source: SourceType): string {
-		switch (source) {
-			case 'camera':
-				return 'Camera';
-			case 'paste':
-				return 'Pasted';
-			case 'sample':
-				return 'Sample';
-			default:
-				return 'Upload';
-		}
-	}
-
-	function dpiQualityLabel(dpi: number): string {
-		if (dpi >= 300) return 'Good';
-		if (dpi >= 180) return 'Fair';
-		return 'Low';
-	}
-
-	function resetInteractiveTools() {
-		pickMode = false;
-		brushMode = 'none';
-	}
-
-	function selectPhoto(id: string) {
-		activePhotoId = id;
-		resetInteractiveTools();
-	}
-
-	function stepPhoto(delta: -1 | 1) {
-		if (photos.length < 2 || activePhotoIndex === -1) return;
-		const nextIndex = activePhotoIndex + delta;
-		if (nextIndex >= 0 && nextIndex < photos.length) {
-			selectPhoto(photos[nextIndex].id);
-		}
-	}
-
-	function switchMode(next: WorkspaceMode) {
-		mode = next;
-		if (next === 'sheet') {
-			resetInteractiveTools();
-		}
-	}
-
-	function selectEditTab(tab: EditTab) {
-		editTab = tab;
-		if (tab !== 'bg') {
-			resetInteractiveTools();
-		}
-	}
-
-	function setAddQuantity(next: number) {
-		addQuantity = Math.max(1, Math.min(100, Math.floor(next) || 1));
-	}
-
-	function togglePickMode() {
-		const next = !pickMode;
-		pickMode = next;
-		if (next) {
-			brushMode = 'none';
-			showOriginal = false;
-		}
-	}
-
 	onDestroy(() => {
 		if (toastTimer) clearTimeout(toastTimer);
 		for (const p of photos) URL.revokeObjectURL(p.originalUrl);
@@ -352,7 +249,7 @@
 				color: { ...DEFAULT_COLOR }
 			};
 			photos = [...photos, item];
-			selectPhoto(item.id);
+			activePhotoId = item.id;
 			errorMessage = null;
 			return item;
 		} catch {
@@ -453,7 +350,6 @@
 			if (showLeaveModal) cancelLeave();
 			else if (showCameraModal) showCameraModal = false;
 			else if (pickMode) pickMode = false;
-			else if (brushMode !== 'none') brushMode = 'none';
 		}
 	}
 
@@ -516,7 +412,7 @@
 	function applyBgPreset(key: BgPresetKey, color: string) {
 		if (key === 'original') {
 			patchActiveBg({ preset: 'original' });
-			resetInteractiveTools();
+			pickMode = false;
 		} else if (key === 'transparent') {
 			patchActiveBg({ preset: 'transparent', targetColor: 'transparent' });
 		} else if (key === 'custom') {
@@ -538,10 +434,7 @@
 		URL.revokeObjectURL(target.originalUrl);
 		photos = photos.filter((p) => p.id !== id);
 		sheetEntries = sheetEntries.filter((e) => e.photoId !== id);
-		if (activePhotoId === id) {
-			activePhotoId = photos[0]?.id ?? null;
-			resetInteractiveTools();
-		}
+		if (activePhotoId === id) activePhotoId = photos[0]?.id ?? null;
 	}
 
 	function clearWorkspace() {
@@ -549,12 +442,8 @@
 		photos = [];
 		sheetEntries = [];
 		activePhotoId = null;
-		resetInteractiveTools();
+		pickMode = false;
 		showOriginal = false;
-		showAdvancedBg = false;
-		showAdvancedSheet = false;
-		showExportOptions = false;
-		editTab = 'size';
 		mode = 'edit';
 		errorMessage = null;
 		dismissToast();
@@ -590,7 +479,7 @@
 			];
 		}
 
-		if (openSheet) switchMode('sheet');
+		if (openSheet) mode = 'sheet';
 		showToast(`Added ${cleanQty}× ${activeSize.name} to print sheet.`);
 	}
 
@@ -612,7 +501,7 @@
 				quantity: count
 			}
 		];
-		switchMode('sheet');
+		mode = 'sheet';
 		showToast(`Filled ${activePaperBase.name} with ${count}× ${activeSize.name} photos.`);
 	}
 
@@ -795,35 +684,14 @@
 		<div
 			class="flex flex-col items-center rounded-3xl border-2 border-dashed border-indigo-400 bg-white/95 px-12 py-10 text-center shadow-2xl"
 		>
-			<div
-				class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600"
-			>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					class="h-6 w-6"
-					aria-hidden="true"
-				>
-					<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-					<polyline points="17 8 12 3 7 8" />
-					<line x1="12" x2="12" y1="3" y2="15" />
-				</svg>
-			</div>
 			<p class="text-base font-bold text-slate-900">Drop portraits to add to studio</p>
 			<p class="mt-1 text-xs text-slate-500">JPG, PNG, WebP supported — zero server uploads</p>
 		</div>
 	</div>
 {/if}
 
-<div
-	class="mx-auto w-full max-w-7xl px-4 sm:px-6 {photos.length === 0 ? 'py-6 sm:py-10' : 'py-3 sm:py-4'}"
->
-	<!-- Header (only in idle state) -->
+<div class="mx-auto w-full max-w-7xl px-4 sm:px-6 {photos.length === 0 ? 'py-6 sm:py-10' : 'py-4 sm:py-5'}">
+	<!-- Header -->
 	{#if photos.length === 0}
 		<header class="mb-8 text-center">
 			<h1 class="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
@@ -842,7 +710,7 @@
 	{#if errorMessage}
 		<div
 			role="alert"
-			class="mb-3 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800 shadow-xs sm:text-sm"
+			class="mb-4 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
 		>
 			<span>{errorMessage}</span>
 			<button
@@ -888,11 +756,7 @@
 			</h2>
 			<p class="mt-1.5 text-sm text-slate-500">
 				or press
-				<kbd
-					class="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700"
-				>
-					Ctrl+V
-				</kbd>
+				<kbd class="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">Ctrl+V</kbd>
 				to paste a photo from clipboard
 			</p>
 
@@ -933,11 +797,7 @@
 
 		<div class="mx-auto mt-8 grid max-w-4xl grid-cols-1 gap-3 sm:grid-cols-3">
 			<div class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-				<span
-					class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-700"
-				>
-					1
-				</span>
+				<span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-700">1</span>
 				<div>
 					<p class="text-xs font-bold text-slate-900">Frame &amp; Pick Size</p>
 					<p class="mt-0.5 text-[11px] leading-relaxed text-slate-500">
@@ -946,11 +806,7 @@
 				</div>
 			</div>
 			<div class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-				<span
-					class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-700"
-				>
-					2
-				</span>
+				<span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-700">2</span>
 				<div>
 					<p class="text-xs font-bold text-slate-900">Swap Background</p>
 					<p class="mt-0.5 text-[11px] leading-relaxed text-slate-500">
@@ -959,11 +815,7 @@
 				</div>
 			</div>
 			<div class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-				<span
-					class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-700"
-				>
-					3
-				</span>
+				<span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-700">3</span>
 				<div>
 					<p class="text-xs font-bold text-slate-900">Print Sheet &amp; PDF</p>
 					<p class="mt-0.5 text-[11px] leading-relaxed text-slate-500">
@@ -973,164 +825,85 @@
 			</div>
 		</div>
 	{:else}
-		<div class="space-y-3">
-			<!-- Sticky Compact Top Action Bar -->
-			<div
-				class="sticky top-2 z-30 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white/95 px-3.5 py-2.5 shadow-xs backdrop-blur-sm"
-			>
-				<div class="flex min-w-0 flex-wrap items-center gap-2">
-					<div class="inline-flex rounded-xl bg-slate-100 p-1">
-						<button
-							type="button"
-							onclick={() => switchMode('edit')}
-							class="cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold transition {mode ===
-							'edit'
-								? 'bg-white text-slate-900 shadow-xs'
-								: 'text-slate-600 hover:text-slate-900'}"
-						>
-							1. Edit Photo
-						</button>
-						<button
-							type="button"
-							onclick={() => switchMode('sheet')}
-							class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition {mode ===
-							'sheet'
-								? 'bg-white text-slate-900 shadow-xs'
-								: 'text-slate-600 hover:text-slate-900'}"
-						>
-							<span>2. Print Sheet</span>
-							{#if totalQueuedCopies > 0}
-								<span
-									class="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] leading-none font-bold text-white tabular-nums"
-								>
-									{totalQueuedCopies}
-								</span>
-							{/if}
-						</button>
-					</div>
-
-					{#if mode === 'edit' && activePhoto}
-						<span class="hidden h-5 w-px bg-slate-200 md:block" aria-hidden="true"></span>
-						<span
-							class="hidden shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20 sm:inline"
-						>
-							{sourceLabel(activePhoto.sourceType)}
-						</span>
-						<p
-							class="hidden max-w-44 truncate text-xs font-bold text-slate-900 md:block lg:max-w-56"
-							title={activePhoto.name}
-						>
-							{activePhoto.name}
-						</p>
-						<span class="hidden text-[11px] text-slate-400 tabular-nums xl:inline">
-							{activePhoto.naturalWidth}×{activePhoto.naturalHeight}
-						</span>
-					{/if}
-
-					{#if photos.length > 1 && mode === 'edit'}
-						<div
-							class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-1 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums"
-						>
-							<button
-								type="button"
-								disabled={activePhotoIndex <= 0}
-								aria-label="Previous photo"
-								onclick={() => stepPhoto(-1)}
-								class="cursor-pointer rounded px-1 py-0.5 hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
-							>
-								←
-							</button>
-							<span class="px-1">{activePhotoIndex + 1}/{photos.length}</span>
-							<button
-								type="button"
-								disabled={activePhotoIndex === -1 || activePhotoIndex >= photos.length - 1}
-								aria-label="Next photo"
-								onclick={() => stepPhoto(1)}
-								class="cursor-pointer rounded px-1 py-0.5 hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
-							>
-								→
-							</button>
-						</div>
-					{/if}
+		<div class="space-y-4">
+			<!-- Top Mode Bar -->
+			<div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+				<div class="inline-flex rounded-xl bg-slate-100 p-1">
+					<button
+						type="button"
+						onclick={() => (mode = 'edit')}
+						class="cursor-pointer rounded-lg px-4 py-1.5 text-xs font-semibold transition {mode === 'edit'
+							? 'bg-white text-slate-900 shadow-xs'
+							: 'text-slate-600 hover:text-slate-900'}"
+					>
+						1. Edit Photo
+					</button>
+					<button
+						type="button"
+						onclick={() => (mode = 'sheet')}
+						class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-semibold transition {mode === 'sheet'
+							? 'bg-white text-slate-900 shadow-xs'
+							: 'text-slate-600 hover:text-slate-900'}"
+					>
+						<span>2. Print Sheet</span>
+						{#if totalQueuedCopies > 0}
+							<span class="rounded-full bg-indigo-600 px-1.5 py-0.2 text-[10px] font-bold text-white tabular-nums">
+								{totalQueuedCopies}
+							</span>
+						{/if}
+					</button>
 				</div>
 
-				<div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+				<div class="flex flex-wrap items-center gap-2">
 					<button
 						type="button"
 						onclick={() => fileInputEl?.click()}
-						class="cursor-pointer rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+						class="cursor-pointer rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
 					>
-						+ Add
+						+ Add Photo
 					</button>
 					<button
 						type="button"
 						onclick={() => (showCameraModal = true)}
-						aria-label="Open camera"
-						title="Capture from camera"
-						class="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+						class="cursor-pointer rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
 					>
-						<svg
-							xmlns="http://www.w3.org/2000/svg"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							class="h-3.5 w-3.5 text-slate-500"
-							aria-hidden="true"
-						>
-							<path
-								d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"
-							/>
-							<circle cx="12" cy="13" r="3" />
-						</svg>
-						<span class="hidden sm:inline">Camera</span>
+						Camera
 					</button>
 					<button
 						type="button"
 						onclick={clearWorkspace}
-						class="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+						class="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
 					>
 						Clear
 					</button>
 				</div>
 			</div>
 
-			<!-- Uploaded Photos Strip (shown when multiple photos) -->
+			<!-- Uploaded Photos Strip -->
 			{#if photos.length > 1}
-				<div
-					class="flex gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xs"
-				>
+				<div class="flex gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs">
 					{#each photos as p (p.id)}
 						<div
-							class="flex shrink-0 items-center gap-1.5 rounded-xl border px-2 py-1.5 transition {p.id ===
-							activePhotoId
+							class="flex shrink-0 items-center gap-2 rounded-xl border px-2 py-1.5 transition {p.id === activePhotoId
 								? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/20'
 								: 'border-slate-200 bg-slate-50/60 hover:bg-slate-100'}"
 						>
 							<button
 								type="button"
-								onclick={() => selectPhoto(p.id)}
+								onclick={() => (activePhotoId = p.id)}
 								class="flex cursor-pointer items-center gap-2 text-left"
 							>
-								<img
-									src={p.originalUrl}
-									alt=""
-									class="h-9 w-8 rounded-lg object-cover ring-1 ring-slate-200"
-								/>
+								<img src={p.originalUrl} alt="" class="h-10 w-8 rounded object-cover ring-1 ring-slate-200" />
 								<div class="w-28 min-w-0">
 									<p class="truncate text-xs font-semibold text-slate-800">{p.name}</p>
-									<p class="text-[10px] text-slate-500 tabular-nums">
-										{p.naturalWidth}×{p.naturalHeight}
-									</p>
+									<p class="text-[10px] text-slate-500 tabular-nums">{p.naturalWidth}×{p.naturalHeight}</p>
 								</div>
 							</button>
 							<button
 								type="button"
 								aria-label="Remove {p.name}"
 								onclick={() => removePhoto(p.id)}
-								class="cursor-pointer rounded-md p-1 text-xs leading-none text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+								class="cursor-pointer rounded p-1 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600"
 							>
 								✕
 							</button>
@@ -1140,29 +913,25 @@
 			{/if}
 
 			{#if mode === 'edit' && activePhoto}
-				<!-- EDIT MODE: Balanced Side-by-Side Workspace -->
-				<div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
-					<!-- Left: Live Interactive Cropper + Compact Framing Bar -->
-					<div class="lg:col-span-6">
-						<section class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
-							<!-- Top Preview Toolbar -->
-							<div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+				<!-- EDIT MODE: Two-Column Workspace -->
+				<div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+					<!-- Left: Live Interactive Cropper -->
+					<div class="space-y-4 lg:col-span-6">
+						<section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+							<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
 								<div class="flex flex-wrap items-center gap-1.5">
-									<span
-										class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 ring-1 ring-inset ring-indigo-600/15"
-									>
+									<span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
 										{activeSize.name}
 									</span>
 									<span
-										class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset tabular-nums {effectiveDpiEstimate >=
-										300
-											? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
+										class="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums {effectiveDpiEstimate >= 300
+											? 'bg-emerald-50 text-emerald-700'
 											: effectiveDpiEstimate >= 180
-												? 'bg-amber-50 text-amber-800 ring-amber-600/20'
-												: 'bg-red-50 text-red-700 ring-red-600/20'}"
+												? 'bg-amber-50 text-amber-800'
+												: 'bg-red-50 text-red-700'}"
 										title="Estimated source resolution at target print size"
 									>
-										{dpiQualityLabel(effectiveDpiEstimate)} · ~{effectiveDpiEstimate} DPI
+										~{effectiveDpiEstimate} DPI
 									</span>
 								</div>
 
@@ -1185,55 +954,10 @@
 											? 'bg-slate-900 text-white'
 											: 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
 									>
-										{showOriginal ? 'Showing Original' : 'Compare'}
+										{showOriginal ? 'Original' : 'Compare'}
 									</button>
 								</div>
 							</div>
-
-							<!-- Contextual Active Tool Banner -->
-							{#if pickMode}
-								<div
-									class="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[11px] font-medium text-indigo-800"
-								>
-									<span>Click the plain wall/background in the photo to sample its color.</span>
-									<button
-										type="button"
-										onclick={() => (pickMode = false)}
-										class="shrink-0 cursor-pointer rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100"
-									>
-										Cancel
-									</button>
-								</div>
-							{:else if brushMode !== 'none'}
-								<div
-									class="mb-2.5 flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-[11px] font-medium {brushMode ===
-									'restore'
-										? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-										: 'border-red-200 bg-red-50 text-red-800'}"
-								>
-									<span>
-										Brush active:
-										<strong>{brushMode === 'restore' ? 'Restore Subject' : 'Erase Bg'}</strong>
-										({brushSizePx} px) — scroll to zoom, Esc to exit.
-									</span>
-									<button
-										type="button"
-										onclick={() => setBrushTool('none')}
-										class="shrink-0 cursor-pointer rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold ring-1 transition {brushMode ===
-										'restore'
-											? 'text-emerald-700 ring-emerald-200 hover:bg-emerald-100'
-											: 'text-red-700 ring-red-200 hover:bg-red-100'}"
-									>
-										Done
-									</button>
-								</div>
-							{:else if showOriginal}
-								<div
-									class="mb-2.5 rounded-xl bg-slate-100 px-3 py-1.5 text-center text-[11px] text-slate-600"
-								>
-									Viewing original photo — background &amp; color edits still apply on export.
-								</div>
-							{/if}
 
 							<PhotoCropper
 								photo={activePhoto}
@@ -1249,80 +973,69 @@
 								onStrokeAdd={addActiveStroke}
 							/>
 
-							<!-- Compact Framing Controls -->
-							<div class="mt-3 space-y-2.5 border-t border-slate-100 pt-3">
-								<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-									<label
-										class="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-[11px] font-medium text-slate-600"
-									>
-										<span class="flex justify-between">
-											<span>Zoom</span>
-											<span class="font-mono text-slate-900 tabular-nums">
-												{activePhoto.transform.zoom.toFixed(2)}×
-											</span>
-										</span>
-										<input
-											type="range"
-											min="0.5"
-											max="4"
-											step="0.02"
-											value={activePhoto.transform.zoom}
-											oninput={(e) => patchActiveTransform({ zoom: Number(e.currentTarget.value) })}
-											class="mt-1.5 w-full accent-indigo-600"
-										/>
-									</label>
+							<!-- Zoom & Rotate Bar -->
+							<div class="mt-3 space-y-2.5">
+								<label class="block text-[11px] font-medium text-slate-600">
+									<span class="flex justify-between">
+										<span>Zoom</span>
+										<span class="font-mono text-slate-900">{activePhoto.transform.zoom.toFixed(2)}×</span>
+									</span>
+									<input
+										type="range"
+										min="0.5"
+										max="4"
+										step="0.02"
+										value={activePhoto.transform.zoom}
+										oninput={(e) => patchActiveTransform({ zoom: Number(e.currentTarget.value) })}
+										class="mt-1 w-full accent-indigo-600"
+									/>
+								</label>
 
-									<label
-										class="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-[11px] font-medium text-slate-600"
-									>
-										<span class="flex justify-between">
-											<span>Straighten</span>
-											<span class="font-mono text-slate-900 tabular-nums">
-												{activePhoto.transform.fineAngleDeg}°
-											</span>
-										</span>
-										<input
-											type="range"
-											min="-15"
-											max="15"
-											step="0.5"
-											value={activePhoto.transform.fineAngleDeg}
-											oninput={(e) =>
-												patchActiveTransform({ fineAngleDeg: Number(e.currentTarget.value) })}
-											class="mt-1.5 w-full accent-indigo-600"
-										/>
-									</label>
-								</div>
+								<label class="block text-[11px] font-medium text-slate-600">
+									<span class="flex justify-between">
+										<span>Straighten</span>
+										<span class="font-mono text-slate-900">{activePhoto.transform.fineAngleDeg}°</span>
+									</span>
+									<input
+										type="range"
+										min="-15"
+										max="15"
+										step="0.5"
+										value={activePhoto.transform.fineAngleDeg}
+										oninput={(e) =>
+											patchActiveTransform({ fineAngleDeg: Number(e.currentTarget.value) })}
+										class="mt-1 w-full accent-indigo-600"
+									/>
+								</label>
 
-								<div class="flex flex-wrap items-center gap-1.5">
+								<div class="flex flex-wrap items-center gap-1.5 pt-0.5">
 									<button
 										type="button"
 										onclick={() => rotateActive(-90)}
-										class="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+										class="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
 									>
 										↺ 90°
 									</button>
 									<button
 										type="button"
 										onclick={() => rotateActive(90)}
-										class="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+										class="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
 									>
 										↻ 90°
 									</button>
 									<button
 										type="button"
 										onclick={() => patchActiveTransform({ flipH: !activePhoto.transform.flipH })}
-										class="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition {activePhoto
-											.transform.flipH
+										class="cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold {activePhoto.transform.flipH
 											? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-											: 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}"
+											: 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}"
 									>
 										Flip H
 									</button>
 									<button
 										type="button"
 										onclick={() => patchActiveTransform({ ...DEFAULT_TRANSFORM })}
-										class="ml-auto cursor-pointer text-[11px] font-semibold text-slate-500 hover:text-indigo-600"
+										class="ml-auto cursor-pointer text-[11px] font-semibold text-slate-500 hover:text-slate-900"
 									>
 										Reset framing
 									</button>
@@ -1331,111 +1044,67 @@
 						</section>
 					</div>
 
-					<!-- Right: Unified Editor Card + Integrated Print/Export Footer -->
-					<div class="lg:col-span-6">
-						<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-							<!-- Tab Header -->
-							<div
-								class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-3.5 pb-3 sm:p-4 sm:pb-3"
-							>
-								<div class="inline-flex rounded-xl bg-slate-100 p-1">
-									<button
-										type="button"
-										onclick={() => selectEditTab('size')}
-										class="cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {editTab ===
-										'size'
-											? 'bg-white text-slate-900 shadow-xs'
-											: 'text-slate-600 hover:text-slate-900'}"
-									>
-										Size
-									</button>
-									<button
-										type="button"
-										onclick={() => selectEditTab('bg')}
-										class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {editTab ===
-										'bg'
-											? 'bg-white text-slate-900 shadow-xs'
-											: 'text-slate-600 hover:text-slate-900'}"
-									>
-										<span>Background</span>
-										{#if activePhoto.bg.preset !== 'original'}
-											<span class="h-1.5 w-1.5 rounded-full bg-indigo-600" aria-hidden="true"></span>
-										{/if}
-									</button>
-									<button
-										type="button"
-										onclick={() => selectEditTab('color')}
-										class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {editTab ===
-										'color'
-											? 'bg-white text-slate-900 shadow-xs'
-											: 'text-slate-600 hover:text-slate-900'}"
-									>
-										<span>Color &amp; Light</span>
-										{#if colorModified}
-											<span class="h-1.5 w-1.5 rounded-full bg-indigo-600" aria-hidden="true"></span>
-										{/if}
-									</button>
-								</div>
-
-								{#if editTab === 'color' && colorModified}
-									<button
-										type="button"
-										onclick={() => patchActiveColor({ ...DEFAULT_COLOR })}
-										class="cursor-pointer text-[11px] font-semibold text-indigo-600 hover:underline"
-									>
-										Reset color
-									</button>
-								{:else if editTab === 'bg' && activePhoto.bg.preset !== 'original' && bgSlidersModified}
-									<button
-										type="button"
-										onclick={() =>
-											patchActiveBg({
-												tolerance: DEFAULT_BG.tolerance,
-												feather: DEFAULT_BG.feather,
-												hairRefine: DEFAULT_BG.hairRefine,
-												decontaminate: DEFAULT_BG.decontaminate,
-												edgeShift: DEFAULT_BG.edgeShift,
-												globalMode: DEFAULT_BG.globalMode
-											})}
-										class="cursor-pointer text-[11px] font-semibold text-indigo-600 hover:underline"
-									>
-										Reset sliders
-									</button>
-								{/if}
+					<!-- Right: Size, Background, Color & Quick Print Actions -->
+					<div class="space-y-4 lg:col-span-6">
+						<section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+							<div class="inline-flex rounded-xl bg-slate-100 p-1">
+								<button
+									type="button"
+									onclick={() => (editTab = 'size')}
+									class="cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {editTab === 'size'
+										? 'bg-white text-slate-900 shadow-xs'
+										: 'text-slate-600 hover:text-slate-900'}"
+								>
+									Size
+								</button>
+								<button
+									type="button"
+									onclick={() => (editTab = 'bg')}
+									class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {editTab === 'bg'
+										? 'bg-white text-slate-900 shadow-xs'
+										: 'text-slate-600 hover:text-slate-900'}"
+								>
+									<span>Background</span>
+									{#if activePhoto.bg.preset !== 'original'}
+										<span class="h-2 w-2 rounded-full bg-indigo-600" aria-hidden="true"></span>
+									{/if}
+								</button>
+								<button
+									type="button"
+									onclick={() => (editTab = 'color')}
+									class="cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {editTab === 'color'
+										? 'bg-white text-slate-900 shadow-xs'
+										: 'text-slate-600 hover:text-slate-900'}"
+								>
+									Color &amp; Light
+								</button>
 							</div>
 
-							<!-- Tab Body -->
-							<div class="p-3.5 sm:p-4">
+							<div class="pt-4">
 								{#if editTab === 'size'}
-									<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+									<div class="grid grid-cols-2 gap-2">
 										{#each PHOTO_PRESETS as preset (preset.id)}
 											<button
 												type="button"
 												onclick={() => (selectedPresetId = preset.id)}
-												class="cursor-pointer rounded-xl border p-2.5 text-left transition {selectedPresetId ===
-												preset.id
+												class="cursor-pointer rounded-xl border p-2.5 text-left transition {selectedPresetId === preset.id
 													? 'border-indigo-500 bg-indigo-50/80 ring-1 ring-indigo-500/20'
 													: 'border-slate-200 bg-slate-50/50 hover:border-slate-300'}"
 											>
 												<div class="flex items-center justify-between gap-1">
 													<p class="text-xs font-bold text-slate-900">{preset.name}</p>
-													<span
-														class="rounded bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-500 ring-1 ring-slate-200"
-													>
+													<span class="rounded bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-500 ring-1 ring-slate-200">
 														{preset.region}
 													</span>
 												</div>
-												<p class="mt-0.5 text-[10px] text-slate-500">
-													{preset.widthMm}×{preset.heightMm} mm · {preset.hint}
-												</p>
+												<p class="mt-0.5 text-[10px] text-slate-500">{preset.hint}</p>
 											</button>
 										{/each}
 
 										<button
 											type="button"
 											onclick={() => (selectedPresetId = 'custom')}
-											class="cursor-pointer rounded-xl border p-2.5 text-left transition {selectedPresetId ===
-											'custom'
+											class="cursor-pointer rounded-xl border p-2.5 text-left transition {selectedPresetId === 'custom'
 												? 'border-indigo-500 bg-indigo-50/80 ring-1 ring-indigo-500/20'
 												: 'border-slate-200 bg-slate-50/50 hover:border-slate-300'}"
 										>
@@ -1445,9 +1114,7 @@
 									</div>
 
 									{#if selectedPresetId === 'custom'}
-										<div
-											class="mt-3 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3"
-										>
+										<div class="mt-3 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
 											<label class="text-xs font-medium text-slate-700">
 												Width (mm)
 												<input
@@ -1474,36 +1141,31 @@
 									{/if}
 
 									{#if effectiveDpiEstimate < 180}
-										<p
-											class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800"
-										>
-											Source resolution is ~{effectiveDpiEstimate} DPI at this size. Zoom out
-											slightly or use a sharper photo for crisp 300 DPI prints.
+										<p class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+											Source resolution is ~{effectiveDpiEstimate} DPI at this size. Zoom out slightly
+											or use a sharper photo for crisp 300 DPI prints.
 										</p>
 									{/if}
 								{:else if editTab === 'bg'}
-									<div class="space-y-3.5">
+									<div class="space-y-4">
 										<p class="text-[11px] leading-relaxed text-slate-500">
 											Works best on plain studio walls or solid backdrops. Processing runs locally in
 											your browser.
 										</p>
 
-										<div class="flex flex-wrap gap-1.5">
+										<div class="flex flex-wrap gap-2">
 											{#each BG_PRESETS as preset (preset.key)}
 												<button
 													type="button"
 													onclick={() => applyBgPreset(preset.key, preset.color)}
-													class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition {activePhoto
-														.bg.preset === preset.key
+													class="inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition {activePhoto.bg.preset === preset.key
 														? 'border-indigo-600 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-500/20'
 														: 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}"
 												>
 													{#if preset.key === 'original'}
 														<span class="text-[10px]">⊘</span>
 													{:else if preset.key === 'transparent'}
-														<span
-															class="h-3.5 w-3.5 rounded-full border border-slate-300 bg-[linear-gradient(45deg,#cbd5e1_25%,transparent_25%,transparent_75%,#cbd5e1_75%),linear-gradient(45deg,#cbd5e1_25%,#ffffff_25%,#ffffff_75%,#cbd5e1_75%)] bg-size-[6px_6px] bg-position-[0_0,3px_3px]"
-														></span>
+														<span class="h-3.5 w-3.5 rounded-full border border-slate-300 bg-slate-100"></span>
 													{:else}
 														<span
 															class="h-3.5 w-3.5 rounded-full border border-slate-300"
@@ -1514,12 +1176,9 @@
 												</button>
 											{/each}
 
-											<label
-												class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold {activePhoto
-													.bg.preset === 'custom'
-													? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-													: 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}"
-											>
+											<label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold {activePhoto.bg.preset === 'custom'
+												? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+												: 'border-slate-200 bg-white text-slate-700'}">
 												<input
 													type="color"
 													value={activePhoto.bg.targetColor === 'transparent'
@@ -1533,7 +1192,7 @@
 										</div>
 
 										{#if activePhoto.bg.preset !== 'original'}
-											<div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+											<div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
 												<div class="flex flex-wrap items-center justify-between gap-2">
 													<div class="flex items-center gap-2 text-xs text-slate-700">
 														<span
@@ -1549,8 +1208,7 @@
 													<div class="flex items-center gap-1.5">
 														<button
 															type="button"
-															aria-pressed={pickMode}
-															onclick={togglePickMode}
+															onclick={() => (pickMode = !pickMode)}
 															class="cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold transition {pickMode
 																? 'bg-indigo-600 text-white'
 																: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}"
@@ -1587,10 +1245,112 @@
 													/>
 												</label>
 
-												<!-- Manual touch-up brush -->
-												<div class="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+												<label class="block text-[11px] font-medium text-slate-600">
+													<span class="flex justify-between">
+														<span>Edge Softness (Feather)</span>
+														<span class="font-mono text-slate-900">{activePhoto.bg.feather}</span>
+													</span>
+													<input
+														type="range"
+														min="0"
+														max="4"
+														step="0.5"
+														value={activePhoto.bg.feather}
+														oninput={(e) =>
+															patchActiveBg({ feather: Number(e.currentTarget.value) })}
+														class="mt-1 w-full accent-indigo-600"
+													/>
+												</label>
+
+												<!-- Hair matting and edge refinement controls -->
+												<label class="block text-[11px] font-medium text-slate-600">
+													<span class="flex justify-between">
+														<span>Hair Edge Refine (Matting)</span>
+														<span class="font-mono text-slate-900">{activePhoto.bg.hairRefine} px</span>
+													</span>
+													<input
+														type="range"
+														min="0"
+														max="6"
+														step="1"
+														value={activePhoto.bg.hairRefine}
+														oninput={(e) =>
+															patchActiveBg({ hairRefine: Number(e.currentTarget.value) })}
+														class="mt-1 w-full accent-indigo-600"
+													/>
+												</label>
+
+												<label class="block text-[11px] font-medium text-slate-600">
+													<span class="flex justify-between">
+														<span>Halo Removal (Defringe)</span>
+														<span class="font-mono text-slate-900">{activePhoto.bg.decontaminate}%</span>
+													</span>
+													<input
+														type="range"
+														min="0"
+														max="100"
+														step="5"
+														value={activePhoto.bg.decontaminate}
+														oninput={(e) =>
+															patchActiveBg({ decontaminate: Number(e.currentTarget.value) })}
+														class="mt-1 w-full accent-indigo-600"
+													/>
+												</label>
+
+												<label class="block text-[11px] font-medium text-slate-600">
+													<span class="flex justify-between">
+														<span>Edge Shift (Choke / Expand)</span>
+														<span class="font-mono text-slate-900">
+															{activePhoto.bg.edgeShift > 0
+																? `+${activePhoto.bg.edgeShift}`
+																: activePhoto.bg.edgeShift} px
+														</span>
+													</span>
+													<input
+														type="range"
+														min="-2"
+														max="3"
+														step="1"
+														value={activePhoto.bg.edgeShift}
+														oninput={(e) =>
+															patchActiveBg({ edgeShift: Number(e.currentTarget.value) })}
+														class="mt-1 w-full accent-indigo-600"
+													/>
+												</label>
+
+												<div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+													<label class="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+														<input
+															type="checkbox"
+															checked={activePhoto.bg.globalMode}
+															onchange={(e) =>
+																patchActiveBg({ globalMode: e.currentTarget.checked })}
+															class="h-3.5 w-3.5 rounded text-indigo-600"
+														/>
+														<span>Global replace (removes enclosed gaps too)</span>
+													</label>
+
+													<button
+														type="button"
+														onclick={() =>
+															patchActiveBg({
+																tolerance: DEFAULT_BG.tolerance,
+																feather: DEFAULT_BG.feather,
+																hairRefine: DEFAULT_BG.hairRefine,
+																decontaminate: DEFAULT_BG.decontaminate,
+																edgeShift: DEFAULT_BG.edgeShift,
+																globalMode: DEFAULT_BG.globalMode
+															})}
+														class="cursor-pointer text-[11px] font-semibold text-indigo-600 hover:underline"
+													>
+														Reset sliders
+													</button>
+												</div>
+
+												<!-- Manual touch-up brush for fixing leaked subject or leftover wall areas -->
+												<div class="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5">
 													<div class="flex flex-wrap items-center justify-between gap-2">
-														<span class="text-xs font-bold text-slate-800">Manual Touch-Up</span>
+														<span class="text-xs font-bold text-slate-800">Manual Touch-Up Brush</span>
 														{#if activePhoto.bgStrokes.length > 0}
 															<div class="flex items-center gap-2">
 																<button
@@ -1616,8 +1376,7 @@
 															type="button"
 															aria-pressed={brushMode === 'none'}
 															onclick={() => setBrushTool('none')}
-															class="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition {brushMode ===
-															'none'
+															class="cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition {brushMode === 'none'
 																? 'border-slate-900 bg-slate-900 text-white'
 																: 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}"
 														>
@@ -1627,20 +1386,18 @@
 															type="button"
 															aria-pressed={brushMode === 'restore'}
 															onclick={() => setBrushTool('restore')}
-															class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition {brushMode ===
-															'restore'
+															class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition {brushMode === 'restore'
 																? 'border-emerald-600 bg-emerald-600 text-white'
 																: 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}"
 														>
 															<span class="h-2 w-2 rounded-full bg-current" aria-hidden="true"></span>
-															<span>Restore</span>
+															<span>Restore Subject</span>
 														</button>
 														<button
 															type="button"
 															aria-pressed={brushMode === 'erase'}
 															onclick={() => setBrushTool('erase')}
-															class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition {brushMode ===
-															'erase'
+															class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition {brushMode === 'erase'
 																? 'border-red-600 bg-red-600 text-white'
 																: 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'}"
 														>
@@ -1666,161 +1423,11 @@
 																	: 'accent-red-600'}"
 															/>
 														</label>
-													{/if}
-												</div>
-
-												<!-- Collapsible Edge Refinement Drawer (default: hidden) -->
-												<div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
-													<button
-														type="button"
-														aria-expanded={showAdvancedBg}
-														aria-controls="bg-edge-controls"
-														onclick={() => (showAdvancedBg = !showAdvancedBg)}
-														class="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left transition {showAdvancedBg
-															? 'hover:bg-slate-50'
-															: 'bg-indigo-50/30 hover:bg-indigo-50/60'}"
-													>
-														<div class="min-w-0">
-															<div class="flex items-center gap-1.5">
-																<span class="text-xs font-bold text-slate-800">
-																	More Edge Adjustments
-																</span>
-																{#if bgEdgesModified}
-																	<span
-																		class="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-700"
-																	>
-																		Modified
-																	</span>
-																{/if}
-															</div>
-															<p class="mt-0.5 truncate text-[10px] text-slate-500">
-																Feather {activePhoto.bg.feather} · Hair {activePhoto.bg.hairRefine}px
-																· Halo {activePhoto.bg.decontaminate}% · Shift
-																{activePhoto.bg.edgeShift > 0
-																	? `+${activePhoto.bg.edgeShift}`
-																	: activePhoto.bg.edgeShift}px
-															</p>
-														</div>
-														<span
-															class="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold {showAdvancedBg
-																? 'bg-slate-100 text-slate-600'
-																: 'bg-indigo-100/80 text-indigo-700'}"
-														>
-															<span>{showAdvancedBg ? 'Hide' : 'Show'}</span>
-															<svg
-																xmlns="http://www.w3.org/2000/svg"
-																viewBox="0 0 24 24"
-																fill="none"
-																stroke="currentColor"
-																stroke-width="2"
-																stroke-linecap="round"
-																stroke-linejoin="round"
-																class="h-3 w-3 transition-transform {showAdvancedBg ? 'rotate-180' : ''}"
-																aria-hidden="true"
-															>
-																<path d="m6 9 6 6 6-6" />
-															</svg>
-														</span>
-													</button>
-
-													{#if showAdvancedBg}
-														<div
-															id="bg-edge-controls"
-															class="space-y-3 border-t border-slate-100 p-3"
-														>
-															<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-																<label class="block text-[11px] font-medium text-slate-600">
-																	<span class="flex justify-between">
-																		<span>Edge Softness</span>
-																		<span class="font-mono text-slate-900">
-																			{activePhoto.bg.feather}
-																		</span>
-																	</span>
-																	<input
-																		type="range"
-																		min="0"
-																		max="4"
-																		step="0.5"
-																		value={activePhoto.bg.feather}
-																		oninput={(e) =>
-																			patchActiveBg({ feather: Number(e.currentTarget.value) })}
-																		class="mt-1 w-full accent-indigo-600"
-																	/>
-																</label>
-
-																<label class="block text-[11px] font-medium text-slate-600">
-																	<span class="flex justify-between">
-																		<span>Hair Edge Refine</span>
-																		<span class="font-mono text-slate-900">
-																			{activePhoto.bg.hairRefine} px
-																		</span>
-																	</span>
-																	<input
-																		type="range"
-																		min="0"
-																		max="6"
-																		step="1"
-																		value={activePhoto.bg.hairRefine}
-																		oninput={(e) =>
-																			patchActiveBg({ hairRefine: Number(e.currentTarget.value) })}
-																		class="mt-1 w-full accent-indigo-600"
-																	/>
-																</label>
-
-																<label class="block text-[11px] font-medium text-slate-600">
-																	<span class="flex justify-between">
-																		<span>Halo Removal</span>
-																		<span class="font-mono text-slate-900">
-																			{activePhoto.bg.decontaminate}%
-																		</span>
-																	</span>
-																	<input
-																		type="range"
-																		min="0"
-																		max="100"
-																		step="5"
-																		value={activePhoto.bg.decontaminate}
-																		oninput={(e) =>
-																			patchActiveBg({
-																				decontaminate: Number(e.currentTarget.value)
-																			})}
-																		class="mt-1 w-full accent-indigo-600"
-																	/>
-																</label>
-
-																<label class="block text-[11px] font-medium text-slate-600">
-																	<span class="flex justify-between">
-																		<span>Edge Shift</span>
-																		<span class="font-mono text-slate-900">
-																			{activePhoto.bg.edgeShift > 0
-																				? `+${activePhoto.bg.edgeShift}`
-																				: activePhoto.bg.edgeShift} px
-																		</span>
-																	</span>
-																	<input
-																		type="range"
-																		min="-2"
-																		max="3"
-																		step="1"
-																		value={activePhoto.bg.edgeShift}
-																		oninput={(e) =>
-																			patchActiveBg({ edgeShift: Number(e.currentTarget.value) })}
-																		class="mt-1 w-full accent-indigo-600"
-																	/>
-																</label>
-															</div>
-
-															<label class="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
-																<input
-																	type="checkbox"
-																	checked={activePhoto.bg.globalMode}
-																	onchange={(e) =>
-																		patchActiveBg({ globalMode: e.currentTarget.checked })}
-																	class="h-3.5 w-3.5 rounded text-indigo-600"
-																/>
-																<span>Global replace (removes enclosed gaps too)</span>
-															</label>
-														</div>
+														<p class="text-[10px] leading-relaxed text-slate-500">
+															Tip: Scroll to zoom in on the collar or shoulder, brush carefully, then
+															press <kbd class="rounded border border-slate-200 bg-slate-50 px-1 py-0.2 font-mono text-[9px]">Esc</kbd>
+															or click <strong>Off (Pan)</strong> when finished.
+														</p>
 													{/if}
 												</div>
 											</div>
@@ -1828,185 +1435,153 @@
 									</div>
 								{:else}
 									<div class="space-y-3">
-										<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-											<label
-												class="block rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-[11px] text-slate-600"
-											>
-												<span class="flex justify-between font-medium">
-													<span>Brightness</span>
-													<span class="font-mono text-slate-900">
-														{activePhoto.color.brightness}
-													</span>
-												</span>
-												<input
-													type="range"
-													min="-60"
-													max="60"
-													step="2"
-													value={activePhoto.color.brightness}
-													oninput={(e) =>
-														patchActiveColor({ brightness: Number(e.currentTarget.value) })}
-													class="mt-1.5 w-full accent-indigo-600"
-												/>
-											</label>
-
-											<label
-												class="block rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-[11px] text-slate-600"
-											>
-												<span class="flex justify-between font-medium">
-													<span>Contrast</span>
-													<span class="font-mono text-slate-900">{activePhoto.color.contrast}</span>
-												</span>
-												<input
-													type="range"
-													min="-60"
-													max="60"
-													step="2"
-													value={activePhoto.color.contrast}
-													oninput={(e) =>
-														patchActiveColor({ contrast: Number(e.currentTarget.value) })}
-													class="mt-1.5 w-full accent-indigo-600"
-												/>
-											</label>
-
-											<label
-												class="block rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-[11px] text-slate-600"
-											>
-												<span class="flex justify-between font-medium">
-													<span>Saturation</span>
-													<span class="font-mono text-slate-900">
-														{activePhoto.color.saturation}
-													</span>
-												</span>
-												<input
-													type="range"
-													min="-100"
-													max="80"
-													step="2"
-													value={activePhoto.color.saturation}
-													oninput={(e) =>
-														patchActiveColor({ saturation: Number(e.currentTarget.value) })}
-													class="mt-1.5 w-full accent-indigo-600"
-												/>
-											</label>
-
-											<label
-												class="block rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-[11px] text-slate-600"
-											>
-												<span class="flex justify-between font-medium">
-													<span>Warmth</span>
-													<span class="font-mono text-slate-900">{activePhoto.color.warmth}</span>
-												</span>
-												<input
-													type="range"
-													min="-60"
-													max="60"
-													step="2"
-													value={activePhoto.color.warmth}
-													oninput={(e) =>
-														patchActiveColor({ warmth: Number(e.currentTarget.value) })}
-													class="mt-1.5 w-full accent-indigo-600"
-												/>
-											</label>
-										</div>
-
-										<label class="flex cursor-pointer items-center gap-2 pt-0.5 text-xs text-slate-700">
+										<label class="block rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-[11px] text-slate-600">
+											<span class="flex justify-between font-medium">
+												<span>Brightness</span>
+												<span class="font-mono text-slate-900">{activePhoto.color.brightness}</span>
+											</span>
 											<input
-												type="checkbox"
-												checked={activePhoto.color.grayscale}
-												onchange={(e) =>
-													patchActiveColor({ grayscale: e.currentTarget.checked })}
-												class="h-3.5 w-3.5 rounded text-indigo-600"
+												type="range"
+												min="-60"
+												max="60"
+												step="2"
+												value={activePhoto.color.brightness}
+												oninput={(e) =>
+													patchActiveColor({ brightness: Number(e.currentTarget.value) })}
+												class="mt-1.5 w-full accent-indigo-600"
 											/>
-											<span>Black &amp; White</span>
 										</label>
+
+										<label class="block rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-[11px] text-slate-600">
+											<span class="flex justify-between font-medium">
+												<span>Contrast</span>
+												<span class="font-mono text-slate-900">{activePhoto.color.contrast}</span>
+											</span>
+											<input
+												type="range"
+												min="-60"
+												max="60"
+												step="2"
+												value={activePhoto.color.contrast}
+												oninput={(e) =>
+													patchActiveColor({ contrast: Number(e.currentTarget.value) })}
+												class="mt-1.5 w-full accent-indigo-600"
+											/>
+										</label>
+
+										<label class="block rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-[11px] text-slate-600">
+											<span class="flex justify-between font-medium">
+												<span>Saturation</span>
+												<span class="font-mono text-slate-900">{activePhoto.color.saturation}</span>
+											</span>
+											<input
+												type="range"
+												min="-100"
+												max="80"
+												step="2"
+												value={activePhoto.color.saturation}
+												oninput={(e) =>
+													patchActiveColor({ saturation: Number(e.currentTarget.value) })}
+												class="mt-1.5 w-full accent-indigo-600"
+											/>
+										</label>
+
+										<label class="block rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-[11px] text-slate-600">
+											<span class="flex justify-between font-medium">
+												<span>Warmth</span>
+												<span class="font-mono text-slate-900">{activePhoto.color.warmth}</span>
+											</span>
+											<input
+												type="range"
+												min="-60"
+												max="60"
+												step="2"
+												value={activePhoto.color.warmth}
+												oninput={(e) =>
+													patchActiveColor({ warmth: Number(e.currentTarget.value) })}
+												class="mt-1.5 w-full accent-indigo-600"
+											/>
+										</label>
+
+										<div class="flex items-center justify-between pt-1">
+											<label class="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
+												<input
+													type="checkbox"
+													checked={activePhoto.color.grayscale}
+													onchange={(e) =>
+														patchActiveColor({ grayscale: e.currentTarget.checked })}
+													class="h-3.5 w-3.5 rounded text-indigo-600"
+												/>
+												<span>Black &amp; White</span>
+											</label>
+											<button
+												type="button"
+												onclick={() => patchActiveColor({ ...DEFAULT_COLOR })}
+												class="cursor-pointer text-[11px] font-semibold text-indigo-600 hover:underline"
+											>
+												Reset color
+											</button>
+										</div>
 									</div>
 								{/if}
 							</div>
+						</section>
 
-							<!-- Integrated Send to Print Sheet & Single Export Footer -->
-							<div class="border-t border-slate-100 bg-slate-50/60 p-3.5 sm:p-4">
-								<div class="flex flex-wrap items-center justify-between gap-2">
-									<span class="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
-										Print Sheet ({activePaperBase.name})
-									</span>
+						<!-- Add to Print Sheet & Single Export -->
+						<section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+							<h2 class="text-xs font-bold uppercase tracking-wide text-slate-600">
+								Send to Print Sheet ({activePaperBase.name})
+							</h2>
+							<div class="mt-3 flex flex-wrap items-center gap-2">
+								<label class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700">
+									<span>Qty</span>
+									<input
+										type="number"
+										min="1"
+										max="100"
+										bind:value={addQuantity}
+										class="w-12 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-center font-mono text-xs"
+									/>
+								</label>
 
-									<div class="flex flex-wrap items-center gap-1.5">
-										<div
-											class="inline-flex items-center rounded-xl border border-slate-300 bg-white p-0.5"
-										>
-											<button
-												type="button"
-												aria-label="Decrease quantity"
-												onclick={() => setAddQuantity(addQuantity - 1)}
-												class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100"
-											>
-												−
-											</button>
-											<input
-												type="number"
-												min="1"
-												max="100"
-												aria-label="Quantity to add"
-												bind:value={addQuantity}
-												onblur={() => setAddQuantity(addQuantity)}
-												class="w-10 bg-transparent text-center font-mono text-xs font-semibold text-slate-900 focus:outline-none"
-											/>
-											<button
-												type="button"
-												aria-label="Increase quantity"
-												onclick={() => setAddQuantity(addQuantity + 1)}
-												class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100"
-											>
-												+
-											</button>
-										</div>
-
-										<button
-											type="button"
-											onclick={() => addActiveToSheet(addQuantity, true)}
-											class="cursor-pointer rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
-										>
-											Add {addQuantity}× to Sheet
-										</button>
-
-										<button
-											type="button"
-											onclick={fillSheetWithActive}
-											class="cursor-pointer rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
-										>
-											Fill ({maxFillInfo.count}×)
-										</button>
-									</div>
-								</div>
-
-								<div
-									class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5"
+								<button
+									type="button"
+									onclick={() => addActiveToSheet(addQuantity, true)}
+									class="cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
 								>
-									<span class="text-[11px] text-slate-500">
-										Single {activeSize.name} · {mmToPx(activeSize.widthMm, 300)}×{mmToPx(
-											activeSize.heightMm,
-											300
-										)}px @ 300 DPI
-									</span>
-									<div class="flex items-center gap-1.5">
-										<button
-											type="button"
-											disabled={isExporting}
-											onclick={() => void exportSinglePhoto('jpg')}
-											class="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-40"
-										>
-											.JPG
-										</button>
-										<button
-											type="button"
-											disabled={isExporting}
-											onclick={() => void exportSinglePhoto('png')}
-											class="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-40"
-										>
-											.PNG
-										</button>
-									</div>
+									Add {addQuantity}× to Sheet
+								</button>
+
+								<button
+									type="button"
+									onclick={fillSheetWithActive}
+									class="cursor-pointer rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+								>
+									Fill Sheet ({maxFillInfo.count}×)
+								</button>
+							</div>
+
+							<div class="mt-4 border-t border-slate-100 pt-3">
+								<p class="mb-2 text-[11px] font-semibold text-slate-500">
+									Or download single {activeSize.name} ({mmToPx(activeSize.widthMm, 300)}×{mmToPx(activeSize.heightMm, 300)}px @ 300 DPI):
+								</p>
+								<div class="flex flex-wrap gap-2">
+									<button
+										type="button"
+										disabled={isExporting}
+										onclick={() => void exportSinglePhoto('jpg')}
+										class="cursor-pointer rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40"
+									>
+										Download .JPG
+									</button>
+									<button
+										type="button"
+										disabled={isExporting}
+										onclick={() => void exportSinglePhoto('png')}
+										class="cursor-pointer rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40"
+									>
+										Download .PNG
+									</button>
 								</div>
 							</div>
 						</section>
@@ -2014,36 +1589,9 @@
 				</div>
 			{:else}
 				<!-- PRINT SHEET MODE -->
-				<div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
-					<!-- Left: Sticky Live Sheet Preview -->
-					<div class="space-y-3 lg:sticky lg:top-20 lg:col-span-7">
-						<div
-							class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs"
-						>
-							<div class="flex flex-wrap items-center gap-2 text-xs">
-								<span class="font-bold text-slate-900">{activePaperBase.name}</span>
-								<span class="text-slate-400 tabular-nums">
-									{paperDims.widthMm}×{paperDims.heightMm} mm · {orientation === 'portrait'
-										? 'Portrait'
-										: 'Landscape'}
-								</span>
-							</div>
-							<div class="flex items-center gap-1.5 text-[11px] font-semibold">
-								<span
-									class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-indigo-700 ring-1 ring-inset ring-indigo-600/15 tabular-nums"
-								>
-									{sheetLayout.placed.length} placed
-								</span>
-								{#if sheetLayout.overflowCount > 0}
-									<span
-										class="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-800 ring-1 ring-inset ring-amber-600/20 tabular-nums"
-									>
-										{sheetLayout.overflowCount} overflow
-									</span>
-								{/if}
-							</div>
-						</div>
-
+				<div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+					<!-- Left: Live Sheet Preview -->
+					<div class="space-y-4 lg:col-span-7">
 						{#if sheetLayout.overflowCount > 0}
 							<div
 								role="alert"
@@ -2067,17 +1615,152 @@
 						/>
 					</div>
 
-					<!-- Right: Compact Queue, Paper & Export Cards -->
-					<div class="space-y-3 lg:col-span-5">
+					<!-- Right: Paper, Layout Queue & Export -->
+					<div class="space-y-4 lg:col-span-5">
+						<section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+							<h2 class="text-xs font-bold uppercase tracking-wide text-slate-600">
+								Paper &amp; Spacing
+							</h2>
+
+							<div class="mt-3 grid grid-cols-2 gap-2">
+								{#each PAPER_PRESETS as paper (paper.id)}
+									<button
+										type="button"
+										onclick={() => (paperId = paper.id)}
+										class="cursor-pointer rounded-xl border px-3 py-2 text-left transition {paperId === paper.id
+											? 'border-indigo-500 bg-indigo-50/80 ring-1 ring-indigo-500/20'
+											: 'border-slate-200 bg-slate-50/50 hover:border-slate-300'}"
+									>
+										<p class="text-xs font-bold text-slate-900">{paper.name}</p>
+										<p class="text-[10px] text-slate-500">{paper.widthMm}×{paper.heightMm} mm</p>
+									</button>
+								{/each}
+							</div>
+
+							<div class="mt-3 flex items-center gap-2">
+								<button
+									type="button"
+									onclick={() => (paperId = 'custom')}
+									class="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold {paperId === 'custom'
+										? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+										: 'border-slate-200 bg-white text-slate-600'}"
+								>
+									Custom Paper
+								</button>
+								<div class="ml-auto inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+									<button
+										type="button"
+										onclick={() => (orientation = 'portrait')}
+										class="cursor-pointer rounded-md px-2.5 py-1 {orientation === 'portrait'
+											? 'bg-white text-slate-900 shadow-xs'
+											: 'text-slate-600'}"
+									>
+										Portrait
+									</button>
+									<button
+										type="button"
+										onclick={() => (orientation = 'landscape')}
+										class="cursor-pointer rounded-md px-2.5 py-1 {orientation === 'landscape'
+											? 'bg-white text-slate-900 shadow-xs'
+											: 'text-slate-600'}"
+									>
+										Landscape
+									</button>
+								</div>
+							</div>
+
+							{#if paperId === 'custom'}
+								<div class="mt-2.5 grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+									<label class="text-[11px] font-medium text-slate-600">
+										Width (mm)
+										<input
+											type="number"
+											min="40"
+											max="450"
+											bind:value={customPaperW}
+											class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs"
+										/>
+									</label>
+									<label class="text-[11px] font-medium text-slate-600">
+										Height (mm)
+										<input
+											type="number"
+											min="40"
+											max="600"
+											bind:value={customPaperH}
+											class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs"
+										/>
+									</label>
+								</div>
+							{/if}
+
+							<div class="mt-3 grid grid-cols-2 gap-3">
+								<label class="text-[11px] font-medium text-slate-600">
+									<span class="flex justify-between">
+										<span>Margin</span>
+										<span class="font-mono text-slate-900">{marginMm} mm</span>
+									</span>
+									<input
+										type="range"
+										min="0"
+										max="20"
+										step="1"
+										bind:value={marginMm}
+										class="mt-1 w-full accent-indigo-600"
+									/>
+								</label>
+								<label class="text-[11px] font-medium text-slate-600">
+									<span class="flex justify-between">
+										<span>Gap</span>
+										<span class="font-mono text-slate-900">{gapMm} mm</span>
+									</span>
+									<input
+										type="range"
+										min="0"
+										max="12"
+										step="0.5"
+										bind:value={gapMm}
+										class="mt-1 w-full accent-indigo-600"
+									/>
+								</label>
+							</div>
+
+							<div class="mt-3">
+								<p class="mb-1.5 text-[11px] font-medium text-slate-600">Cut Guides</p>
+								<div class="flex flex-wrap gap-1.5">
+									{#each CUT_GUIDE_OPTIONS as opt (opt.key)}
+										<button
+											type="button"
+											onclick={() => (cutGuides = opt.key)}
+											class="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold {cutGuides === opt.key
+												? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+												: 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
+										>
+											{opt.label}
+										</button>
+									{/each}
+								</div>
+							</div>
+
+							<label class="mt-3 flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+								<input
+									type="checkbox"
+									bind:checked={showFooterLabel}
+									class="h-3.5 w-3.5 rounded text-indigo-600"
+								/>
+								<span>Print 100% scale info label at bottom</span>
+							</label>
+						</section>
+
 						<!-- Sheet Items Queue (Mix-and-Match) -->
-						<section class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
+						<section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
 							<div class="flex items-center justify-between gap-2">
-								<h2 class="text-xs font-bold tracking-wide text-slate-600 uppercase">
+								<h2 class="text-xs font-bold uppercase tracking-wide text-slate-600">
 									Photos on Sheet ({totalQueuedCopies})
 								</h2>
 								<button
 									type="button"
-									onclick={() => switchMode('edit')}
+									onclick={() => (mode = 'edit')}
 									class="cursor-pointer text-[11px] font-semibold text-indigo-600 hover:underline"
 								>
 									+ Add more sizes
@@ -2085,35 +1768,22 @@
 							</div>
 
 							{#if entryListView.length === 0}
-								<div
-									class="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center"
-								>
-									<p class="text-xs font-medium text-slate-600">Sheet is empty right now.</p>
-									<div class="mt-2.5 flex flex-wrap justify-center gap-2">
-										{#if activePhoto}
-											<button
-												type="button"
-												onclick={fillSheetWithActive}
-												class="cursor-pointer rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-											>
-												Fill with {maxFillInfo.count}× {activeSize.name}
-											</button>
-										{/if}
+								<div class="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center">
+									<p class="text-xs text-slate-600">Sheet is empty right now.</p>
+									{#if activePhoto}
 										<button
 											type="button"
-											onclick={() => switchMode('edit')}
-											class="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+											onclick={fillSheetWithActive}
+											class="mt-2.5 cursor-pointer rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
 										>
-											Back to Edit
+											Fill with {maxFillInfo.count}× {activeSize.name}
 										</button>
-									</div>
+									{/if}
 								</div>
 							{:else}
-								<div class="mt-2.5 space-y-2">
+								<div class="mt-3 space-y-2">
 									{#each entryListView as row (row.entry.id)}
-										<div
-											class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2"
-										>
+										<div class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2">
 											{#if row.photo}
 												<img
 													src={row.photo.originalUrl}
@@ -2162,313 +1832,80 @@
 							{/if}
 						</section>
 
-						<!-- Paper & Collapsible Layout Controls -->
-						<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-							<div class="p-3.5 sm:p-4">
-								<div class="flex items-center justify-between gap-2">
-									<h2 class="text-xs font-bold tracking-wide text-slate-600 uppercase">Paper</h2>
-									<div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
-										<button
-											type="button"
-											onclick={() => (orientation = 'portrait')}
-											class="cursor-pointer rounded-md px-2.5 py-0.5 {orientation === 'portrait'
-												? 'bg-white text-slate-900 shadow-xs'
-												: 'text-slate-600'}"
-										>
-											Portrait
-										</button>
-										<button
-											type="button"
-											onclick={() => (orientation = 'landscape')}
-											class="cursor-pointer rounded-md px-2.5 py-0.5 {orientation === 'landscape'
-												? 'bg-white text-slate-900 shadow-xs'
-												: 'text-slate-600'}"
-										>
-											Landscape
-										</button>
-									</div>
-								</div>
-
-								<div class="mt-2.5 grid grid-cols-2 gap-2">
-									{#each PAPER_PRESETS as paper (paper.id)}
-										<button
-											type="button"
-											onclick={() => (paperId = paper.id)}
-											class="cursor-pointer rounded-xl border px-3 py-2 text-left transition {paperId ===
-											paper.id
-												? 'border-indigo-500 bg-indigo-50/80 ring-1 ring-indigo-500/20'
-												: 'border-slate-200 bg-slate-50/50 hover:border-slate-300'}"
-										>
-											<p class="text-xs font-bold text-slate-900">{paper.name}</p>
-											<p class="text-[10px] text-slate-500">
-												{paper.widthMm}×{paper.heightMm} mm
-											</p>
-										</button>
-									{/each}
-								</div>
-
-								<div class="mt-2">
-									<button
-										type="button"
-										onclick={() => (paperId = 'custom')}
-										class="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold {paperId ===
-										'custom'
-											? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-											: 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
-									>
-										Custom Paper Size
-									</button>
-								</div>
-
-								{#if paperId === 'custom'}
-									<div
-										class="mt-2.5 grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"
-									>
-										<label class="text-[11px] font-medium text-slate-600">
-											Width (mm)
-											<input
-												type="number"
-												min="40"
-												max="450"
-												bind:value={customPaperW}
-												class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs"
-											/>
-										</label>
-										<label class="text-[11px] font-medium text-slate-600">
-											Height (mm)
-											<input
-												type="number"
-												min="40"
-												max="600"
-												bind:value={customPaperH}
-												class="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs"
-											/>
-										</label>
-									</div>
-								{/if}
-							</div>
-
-							<!-- Collapsible Margins & Cut Guides Drawer (default: hidden) -->
-							<div class="border-t border-slate-100">
-								<button
-									type="button"
-									aria-expanded={showAdvancedSheet}
-									aria-controls="sheet-layout-controls"
-									onclick={() => (showAdvancedSheet = !showAdvancedSheet)}
-									class="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left transition sm:px-4 {showAdvancedSheet
-										? 'hover:bg-slate-50'
-										: 'bg-indigo-50/30 hover:bg-indigo-50/60'}"
-								>
-									<div class="min-w-0">
-										<p class="text-xs font-bold text-slate-800">Margins, Gap &amp; Cut Guides</p>
-										<p class="mt-0.5 truncate text-[10px] text-slate-500">
-											Margin {marginMm}mm · Gap {gapMm}mm · {cutGuideLabel}
-										</p>
-									</div>
-									<span
-										class="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold {showAdvancedSheet
-											? 'bg-slate-100 text-slate-600'
-											: 'bg-indigo-100/80 text-indigo-700'}"
-									>
-										<span>{showAdvancedSheet ? 'Hide' : 'Show'}</span>
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											viewBox="0 0 24 24"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="2"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											class="h-3 w-3 transition-transform {showAdvancedSheet ? 'rotate-180' : ''}"
-											aria-hidden="true"
-										>
-											<path d="m6 9 6 6 6-6" />
-										</svg>
-									</span>
-								</button>
-
-								{#if showAdvancedSheet}
-									<div
-										id="sheet-layout-controls"
-										class="space-y-3 border-t border-slate-100 p-3.5 sm:p-4"
-									>
-										<div class="grid grid-cols-2 gap-3">
-											<label class="text-[11px] font-medium text-slate-600">
-												<span class="flex justify-between">
-													<span>Margin</span>
-													<span class="font-mono text-slate-900">{marginMm} mm</span>
-												</span>
-												<input
-													type="range"
-													min="0"
-													max="20"
-													step="1"
-													bind:value={marginMm}
-													class="mt-1 w-full accent-indigo-600"
-												/>
-											</label>
-											<label class="text-[11px] font-medium text-slate-600">
-												<span class="flex justify-between">
-													<span>Gap</span>
-													<span class="font-mono text-slate-900">{gapMm} mm</span>
-												</span>
-												<input
-													type="range"
-													min="0"
-													max="12"
-													step="0.5"
-													bind:value={gapMm}
-													class="mt-1 w-full accent-indigo-600"
-												/>
-											</label>
-										</div>
-
-										<div>
-											<p class="mb-1.5 text-[11px] font-medium text-slate-600">Cut Guides</p>
-											<div class="flex flex-wrap gap-1.5">
-												{#each CUT_GUIDE_OPTIONS as opt (opt.key)}
-													<button
-														type="button"
-														onclick={() => (cutGuides = opt.key)}
-														class="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold {cutGuides ===
-														opt.key
-															? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-															: 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
-													>
-														{opt.label}
-													</button>
-												{/each}
-											</div>
-										</div>
-
-										<label class="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
-											<input
-												type="checkbox"
-												bind:checked={showFooterLabel}
-												class="h-3.5 w-3.5 rounded text-indigo-600"
-											/>
-											<span>Print 100% scale info label at bottom</span>
-										</label>
-									</div>
-								{/if}
-							</div>
-						</section>
-
 						<!-- Export Print Sheet -->
-						<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-							<div class="p-3.5 sm:p-4">
-								<h2 class="text-xs font-bold tracking-wide text-slate-600 uppercase">
-									Export &amp; Print
+						<section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+							<div class="flex flex-wrap items-center justify-between gap-2">
+								<h2 class="text-xs font-bold uppercase tracking-wide text-slate-600">
+									Export Sheet
 								</h2>
-
-								<div class="mt-2.5 flex flex-wrap gap-2">
-									<button
-										type="button"
-										disabled={sheetLayout.placed.length === 0 || isExporting}
-										onclick={() => void exportPrintSheet('pdf')}
-										class="flex-1 cursor-pointer rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
-									>
-										{isExporting ? 'Generating...' : 'Download .PDF (Exact Scale)'}
-									</button>
-									<button
-										type="button"
-										disabled={sheetLayout.placed.length === 0 || isExporting}
-										onclick={() => void handlePrintDirectly()}
-										class="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
-									>
-										Print
-									</button>
-								</div>
-
-								<div class="mt-2 flex gap-2">
-									<button
-										type="button"
-										disabled={sheetLayout.placed.length === 0 || isExporting}
-										onclick={() => void exportPrintSheet('jpg')}
-										class="flex-1 cursor-pointer rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40"
-									>
-										.JPG Sheet
-									</button>
-									<button
-										type="button"
-										disabled={sheetLayout.placed.length === 0 || isExporting}
-										onclick={() => void exportPrintSheet('png')}
-										class="flex-1 cursor-pointer rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40"
-									>
-										.PNG Sheet
-									</button>
-								</div>
-
-								<p class="mt-2.5 text-[10px] leading-relaxed text-slate-500">
-									Tip: When printing the PDF, select <strong>Actual Size / 100%</strong> (turn off
-									"Fit to Page") so photos match exact millimeter dimensions.
-								</p>
+								<select
+									bind:value={sheetDpi}
+									aria-label="Export DPI"
+									class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
+								>
+									{#each DPI_OPTIONS as opt (opt.value)}
+										<option value={opt.value}>{opt.label}</option>
+									{/each}
+								</select>
 							</div>
 
-							<!-- Collapsible Quality & DPI Drawer (default: hidden) -->
-							<div class="border-t border-slate-100">
+							<label class="mt-2.5 block text-[11px] font-medium text-slate-600">
+								<span class="flex justify-between">
+									<span>JPEG / PDF Quality</span>
+									<span class="font-mono text-slate-900">{jpgQuality}%</span>
+								</span>
+								<input
+									type="range"
+									min="75"
+									max="100"
+									step="1"
+									bind:value={jpgQuality}
+									class="mt-1 w-full accent-indigo-600"
+								/>
+							</label>
+
+							<div class="mt-3 flex flex-wrap gap-2">
 								<button
 									type="button"
-									aria-expanded={showExportOptions}
-									aria-controls="sheet-export-options"
-									onclick={() => (showExportOptions = !showExportOptions)}
-									class="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left transition sm:px-4 {showExportOptions
-										? 'hover:bg-slate-50'
-										: 'bg-slate-50/70 hover:bg-slate-100/80'}"
+									disabled={sheetLayout.placed.length === 0 || isExporting}
+									onclick={() => void exportPrintSheet('pdf')}
+									class="flex-1 cursor-pointer rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
 								>
-									<span class="text-xs font-semibold text-slate-700">Quality &amp; DPI</span>
-									<span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-										<span class="font-mono tabular-nums">{sheetDpi} DPI · {jpgQuality}%</span>
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											viewBox="0 0 24 24"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="2"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											class="h-3 w-3 transition-transform {showExportOptions ? 'rotate-180' : ''}"
-											aria-hidden="true"
-										>
-											<path d="m6 9 6 6 6-6" />
-										</svg>
-									</span>
+									{isExporting ? 'Generating...' : 'Download .PDF (Exact Scale)'}
 								</button>
-
-								{#if showExportOptions}
-									<div
-										id="sheet-export-options"
-										class="space-y-3 border-t border-slate-100 p-3.5 sm:p-4"
-									>
-										<label class="block text-[11px] font-medium text-slate-600">
-											Export DPI
-											<select
-												bind:value={sheetDpi}
-												class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
-											>
-												{#each DPI_OPTIONS as opt (opt.value)}
-													<option value={opt.value}>{opt.label}</option>
-												{/each}
-											</select>
-										</label>
-
-										<label class="block text-[11px] font-medium text-slate-600">
-											<span class="flex justify-between">
-												<span>JPEG / PDF Quality</span>
-												<span class="font-mono text-slate-900">{jpgQuality}%</span>
-											</span>
-											<input
-												type="range"
-												min="75"
-												max="100"
-												step="1"
-												bind:value={jpgQuality}
-												class="mt-1 w-full accent-indigo-600"
-											/>
-										</label>
-									</div>
-								{/if}
+								<button
+									type="button"
+									disabled={sheetLayout.placed.length === 0 || isExporting}
+									onclick={() => void handlePrintDirectly()}
+									class="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+								>
+									Print
+								</button>
 							</div>
+
+							<div class="mt-2 flex gap-2">
+								<button
+									type="button"
+									disabled={sheetLayout.placed.length === 0 || isExporting}
+									onclick={() => void exportPrintSheet('jpg')}
+									class="flex-1 cursor-pointer rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40"
+								>
+									.JPG Sheet
+								</button>
+								<button
+									type="button"
+									disabled={sheetLayout.placed.length === 0 || isExporting}
+									onclick={() => void exportPrintSheet('png')}
+									class="flex-1 cursor-pointer rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40"
+								>
+									.PNG Sheet
+								</button>
+							</div>
+
+							<p class="mt-2.5 text-[10px] leading-relaxed text-slate-500">
+								Tip: When printing the PDF, select <strong>Actual Size / 100%</strong> (turn off
+								"Fit to Page") so printed photos match exact millimeter dimensions.
+							</p>
 						</section>
 					</div>
 				</div>
@@ -2484,9 +1921,7 @@
 		aria-live="polite"
 		class="fixed right-4 bottom-4 z-40 flex max-w-sm items-center gap-3 rounded-xl border border-emerald-200 bg-white px-4 py-3 text-xs font-medium text-slate-800 shadow-lg ring-1 ring-slate-900/5"
 	>
-		<span
-			class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-bold text-emerald-700"
-		>
+		<span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-bold text-emerald-700">
 			✓
 		</span>
 		<span class="flex-1 leading-snug">{statusMessage}</span>
