@@ -85,8 +85,8 @@
 	let sheetDpi = $state<SheetDpi>(300);
 	let jpgQuality = $state(95);
 
-	// Viewer / UI toggles (advanced drawers default to hidden)
-	let showGuides = $state(true);
+	// Viewer / UI toggles (advanced drawers & guides default to hidden)
+	let showGuides = $state(false);
 	let showOriginal = $state(false);
 	let pickMode = $state(false);
 	let brushMode = $state<BrushToolMode>('none');
@@ -1924,9 +1924,73 @@
 								{/if}
 							</div>
 
-							<!-- Integrated Send to Print Sheet & Single Export Footer -->
-							<div class="border-t border-slate-100 bg-slate-50/60 p-3.5 sm:p-4">
-								<div class="flex flex-wrap items-center justify-between gap-2">
+							<!-- Integrated Single Download & Send to Print Sheet Footer -->
+							<div class="space-y-3 border-t border-slate-100 bg-slate-50/70 p-3.5 sm:p-4">
+								<!-- Single Photo Download (Prominent) -->
+								<div class="rounded-xl border border-emerald-200/80 bg-white p-3 shadow-xs">
+									<div class="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+										<span class="text-[11px] font-bold tracking-wide text-slate-700 uppercase">
+											Download Single Photo
+										</span>
+										<span class="text-[11px] text-slate-500 tabular-nums">
+											{activeSize.name} · {mmToPx(activeSize.widthMm, 300)}×{mmToPx(
+												activeSize.heightMm,
+												300
+											)}px @ 300 DPI
+										</span>
+									</div>
+									<div class="grid grid-cols-2 gap-2">
+										<button
+											type="button"
+											disabled={isExporting}
+											onclick={() => void exportSinglePhoto('jpg')}
+											class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+										>
+											<svg
+												xmlns="http://www.w3.org/2000/svg"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="2"
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												class="h-3.5 w-3.5 shrink-0"
+												aria-hidden="true"
+											>
+												<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+												<polyline points="7 10 12 15 17 10" />
+												<line x1="12" x2="12" y1="15" y2="3" />
+											</svg>
+											<span>Download .JPG</span>
+										</button>
+										<button
+											type="button"
+											disabled={isExporting}
+											onclick={() => void exportSinglePhoto('png')}
+											class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+										>
+											<svg
+												xmlns="http://www.w3.org/2000/svg"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="2"
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												class="h-3.5 w-3.5 shrink-0"
+												aria-hidden="true"
+											>
+												<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+												<polyline points="7 10 12 15 17 10" />
+												<line x1="12" x2="12" y1="15" y2="3" />
+											</svg>
+											<span>Download .PNG</span>
+										</button>
+									</div>
+								</div>
+
+								<!-- Send to Print Sheet -->
+								<div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
 									<span class="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
 										Print Sheet ({activePaperBase.name})
 									</span>
@@ -1976,35 +2040,6 @@
 											class="cursor-pointer rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
 										>
 											Fill ({maxFillInfo.count}×)
-										</button>
-									</div>
-								</div>
-
-								<div
-									class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5"
-								>
-									<span class="text-[11px] text-slate-500">
-										Single {activeSize.name} · {mmToPx(activeSize.widthMm, 300)}×{mmToPx(
-											activeSize.heightMm,
-											300
-										)}px @ 300 DPI
-									</span>
-									<div class="flex items-center gap-1.5">
-										<button
-											type="button"
-											disabled={isExporting}
-											onclick={() => void exportSinglePhoto('jpg')}
-											class="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-40"
-										>
-											.JPG
-										</button>
-										<button
-											type="button"
-											disabled={isExporting}
-											onclick={() => void exportSinglePhoto('png')}
-											class="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-40"
-										>
-											.PNG
 										</button>
 									</div>
 								</div>
